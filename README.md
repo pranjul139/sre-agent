@@ -121,7 +121,4 @@ sre-agent/
 - **Audit log**: All proposals and approvals are logged with timestamp + approver
 - **Sandboxed context**: Agent only has read access to K8s; write access requires approval token
 
-## 📄 Resume Talking Points
-
-> *"Built an autonomous SRE agent using Python, FastAPI, and Claude AI that reduced simulated MTTR by automating log triage, root cause analysis via RAG over operational runbooks, and generating remediation commands with human-in-the-loop approval through Slack — reducing L1 incident response from ~20 minutes to under 2 minutes."*
 
