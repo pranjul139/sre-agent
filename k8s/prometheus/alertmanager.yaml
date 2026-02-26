@@ -1,0 +1,35 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  # Default: send everything to the SRE agent
+  receiver: "sre-agent"
+  group_by: ["alertname", "namespace", "pod"]
+  group_wait: 10s        # Wait before sending group notification
+  group_interval: 5m     # Wait before sending new notifications for a group
+  repeat_interval: 1h    # Resend if still firing after this duration
+
+  routes:
+    # Critical alerts get sent immediately and to the SRE agent
+    - match:
+        severity: critical
+      receiver: "sre-agent"
+      group_wait: 5s
+      continue: true     # Also send to default receiver
+
+receivers:
+  - name: "sre-agent"
+    webhook_configs:
+      - url: "http://sre-agent:8000/webhook/alertmanager"
+        send_resolved: true
+        # If running locally (not in cluster), use:
+        # url: "http://host.minikube.internal:8000/webhook/alertmanager"
+
+inhibit_rules:
+  # If a pod is OOMKilled, don't also fire CrashLoopBackOff for the same pod
+  - source_match:
+      alertname: PodOOMKilled
+    target_match:
+      alertname: PodCrashLoopBackOff
+    equal: ["namespace", "pod"]
+

@@ -1,0 +1,114 @@
+# ── Namespace ─────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sre-sandbox
+
+---
+# ── Deployment: Intentionally Broken App ──────────────────────────────────────
+# This app will CrashLoopBackOff due to:
+# 1. A memory limit that's too low for the app
+# 2. A liveness probe that fails immediately
+# Use this to trigger your SRE agent alerts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: broken-app
+  namespace: sre-sandbox
+  labels:
+    app: broken-app
+    env: sandbox
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: broken-app
+  template:
+    metadata:
+      labels:
+        app: broken-app
+      annotations:
+        # Prometheus scrape annotations
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      containers:
+        - name: broken-app
+          # busybox that exits immediately with code 1 (simulates a crash)
+          image: busybox:1.36
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              echo "App starting..."
+              echo "ERROR: failed to connect to database: connection refused"
+              echo "FATAL: cannot start without database connection"
+              sleep 2
+              exit 1
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "50m"
+            limits:
+              memory: "64Mi"   # Intentionally low
+              cpu: "100m"
+          # Liveness probe that will fail
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 1
+
+---
+# ── Service ───────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: broken-app-svc
+  namespace: sre-sandbox
+spec:
+  selector:
+    app: broken-app
+  ports:
+    - port: 80
+      targetPort: 8080
+
+---
+# ── Deployment: Healthy App (control group) ───────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: healthy-app
+  namespace: sre-sandbox
+  labels:
+    app: healthy-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: healthy-app
+  template:
+    metadata:
+      labels:
+        app: healthy-app
+    spec:
+      containers:
+        - name: healthy-app
+          image: nginx:1.25-alpine
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "50m"
+            limits:
+              memory: "128Mi"
+              cpu: "200m"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+

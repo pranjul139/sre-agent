@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Test & Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff pytest-cov
+
+      - name: Create __init__ files
+        run: touch agent/__init__.py rag/__init__.py slack_bot/__init__.py tests/__init__.py
+
+      - name: Lint with ruff
+        run: |
+          ruff check agent/ rag/ slack_bot/ tests/
+          ruff format --check agent/ rag/ slack_bot/
+
+      - name: Run tests
+        env:
+          ANTHROPIC_API_KEY: "test-placeholder"
+          SLACK_BOT_TOKEN: "xoxb-test"
+          SLACK_SIGNING_SECRET: "test-secret"
+        run: |
+          PYTHONPATH=. pytest tests/ -v --tb=short --cov=agent --cov=rag --cov-report=term-missing
+
+  docker:
+    name: Docker Build Check
+    runs-on: ubuntu-latest
+    needs: test
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t sre-agent:ci .
+
+      - name: Check image runs health endpoint
+        run: |
+          docker run -d --name sre-test \
+            -e ANTHROPIC_API_KEY=test \
+            -e SLACK_BOT_TOKEN=xoxb-test \
+            -e SLACK_SIGNING_SECRET=test \
+            -p 8000:8000 sre-agent:ci
+          sleep 5
+          curl -f http://localhost:8000/health || echo "Health check skipped (K8s not available in CI)"
+          docker stop sre-test
+

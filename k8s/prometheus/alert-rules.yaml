@@ -1,0 +1,102 @@
+groups:
+  - name: kubernetes-pod-alerts
+    interval: 30s
+    rules:
+
+      # ── CrashLoopBackOff ─────────────────────────────────────────────────────
+      - alert: PodCrashLoopBackOff
+        expr: |
+          kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"} == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Pod {{ $labels.pod }} is in CrashLoopBackOff"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} has been in CrashLoopBackOff for more than 1 minute."
+
+      # ── OOMKilled ─────────────────────────────────────────────────────────────
+      - alert: PodOOMKilled
+        expr: |
+          kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Pod {{ $labels.pod }} was OOMKilled"
+          description: "Container {{ $labels.container }} in pod {{ $labels.pod }} (namespace {{ $labels.namespace }}) was killed due to Out of Memory."
+
+      # ── ImagePullBackOff ──────────────────────────────────────────────────────
+      - alert: PodImagePullBackOff
+        expr: |
+          kube_pod_container_status_waiting_reason{reason="ImagePullBackOff"} == 1
+          or kube_pod_container_status_waiting_reason{reason="ErrImagePull"} == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod {{ $labels.pod }} cannot pull image"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} has been unable to pull its container image for 2 minutes."
+
+      # ── Pending Pods ──────────────────────────────────────────────────────────
+      - alert: PodStuckPending
+        expr: |
+          kube_pod_status_phase{phase="Pending"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod {{ $labels.pod }} stuck in Pending"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} has been Pending for more than 5 minutes."
+
+      # ── High Restart Count ────────────────────────────────────────────────────
+      - alert: PodHighRestartCount
+        expr: |
+          increase(kube_pod_container_status_restarts_total[1h]) > 5
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod {{ $labels.pod }} restarting frequently"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} has restarted more than 5 times in the last hour."
+
+      # ── High CPU Usage ────────────────────────────────────────────────────────
+      - alert: PodHighCPUUsage
+        expr: |
+          (
+            rate(container_cpu_usage_seconds_total{container!=""}[5m])
+            / on(pod, container, namespace)
+            kube_pod_container_resource_limits{resource="cpu"}
+          ) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod {{ $labels.pod }} CPU usage > 90%"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is using more than 90% of its CPU limit."
+
+      # ── High Memory Usage ─────────────────────────────────────────────────────
+      - alert: PodHighMemoryUsage
+        expr: |
+          (
+            container_memory_working_set_bytes{container!=""}
+            / on(pod, container, namespace)
+            kube_pod_container_resource_limits{resource="memory"}
+          ) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod {{ $labels.pod }} memory usage > 85%"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is using more than 85% of its memory limit."
+
+      # ── Deployment Unavailable ────────────────────────────────────────────────
+      - alert: DeploymentReplicasUnavailable
+        expr: |
+          kube_deployment_status_replicas_unavailable > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Deployment {{ $labels.deployment }} has unavailable replicas"
+          description: "Deployment {{ $labels.deployment }} in namespace {{ $labels.namespace }} has {{ $value }} unavailable replicas."
+
